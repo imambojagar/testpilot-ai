@@ -1,0 +1,12 @@
+{
+  "name": "testpilot-ai",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/frontend", "apps/backend"],
+  "scripts": {
+    "start:frontend": "npm --workspace apps/frontend start",
+    "build:frontend": "npm --workspace apps/frontend run build",
+    "start:backend": "npm --workspace apps/backend run start:dev",
+    "build:backend": "npm --workspace apps/backend run build"
+  }
+}

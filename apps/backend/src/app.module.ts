@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from './config/config.module';
+import { SupabaseModule } from './supabase/supabase.module';
+import { AuthModule } from './auth/auth.module';
+import { AppController } from './app.controller';
+import { RepositoriesController } from './repositories/repositories.controller';
+import { AnalysesController } from './analyses/analyses.controller';
+
+@Module({
+  imports: [ConfigModule, SupabaseModule, AuthModule],
+  controllers: [AppController, RepositoriesController, AnalysesController]
+})
+export class AppModule {}
