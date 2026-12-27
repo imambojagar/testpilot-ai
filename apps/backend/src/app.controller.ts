@@ -5,7 +5,12 @@ import { CurrentUser } from './auth/current-user.decorator';
 @Controller()
 export class AppController {
   @Get('health')
-  health() { return { status: 'ok', service: 'testpilot-api', stage: 1 }; }
+  getHealth() {
+    return {
+      status: 'ok',
+      message: 'TestPilot AI backend is running',
+    };
+  }
 
   @Get('me')
   @UseGuards(SupabaseAuthGuard)

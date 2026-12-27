@@ -13,6 +13,12 @@ import { MatInputModule } from '@angular/material/input';
 import { SupabaseService } from '../core/supabase.service';
 import { ApiService, RepositoryItem, AnalysisItem } from '../core/api.service';
 import { Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
+import {
+  GithubService,
+  GitHubRepository,
+  GitHubInstallation
+} from '../core/github.service';
 
 @Component({
   standalone: true,
@@ -39,7 +45,12 @@ import { Router } from '@angular/router';
       </mat-toolbar>
       <section class="content">
         <div class="welcome-row"><div><div class="overline">YOUR QUALITY COMMAND CENTER</div><h1>Good to see you<span class="period">.</span></h1><p>Here's the current state of your testing workspace.</p></div>
-          <button mat-flat-button color="primary" class="add-btn" (click)="showAdd = !showAdd"><mat-icon>add</mat-icon> Connect repository</button>
+          <button mat-flat-button color="primary" class="add-btn"
+        (click)="connectGithub()"
+        [disabled]="githubConnecting">
+  <mat-icon>code</mat-icon>
+  {{ githubConnecting ? 'Connecting...' : 'Connect GitHub' }}
+</button>
         </div>
         <div class="notice" *ngIf="noticeVisible"><mat-icon>auto_awesome</mat-icon><div><b>Your AI regression workspace starts here.</b><span>Connect a repository to prepare for pull-request impact analysis. GitHub automation is coming in Stage 2.</span></div><button mat-icon-button (click)="noticeVisible=false"><mat-icon>close</mat-icon></button></div>
         <div class="add-panel" *ngIf="showAdd">
@@ -47,6 +58,7 @@ import { Router } from '@angular/router';
           <div class="add-controls"><mat-form-field appearance="outline"><mat-label>owner/repository</mat-label><input matInput [(ngModel)]="repoName" placeholder="acme/frontend"></mat-form-field><button mat-flat-button color="primary" [disabled]="saving || !repoName.trim()" (click)="addRepository()">{{ saving ? 'Saving…' : 'Save repository' }}</button></div>
           <p class="inline-error" *ngIf="error">{{ error }}</p>
         </div>
+        
         <div class="stats-grid">
           <mat-card class="stat-card"><div class="stat-head">CONNECTED REPOSITORIES <mat-icon>source</mat-icon></div><div class="stat-value">{{ repositories.length }}</div><div class="stat-foot">Repository records in this workspace</div></mat-card>
           <mat-card class="stat-card"><div class="stat-head">PULL REQUEST ANALYSES <mat-icon>analytics</mat-icon></div><div class="stat-value">{{ analyses.length }}</div><div class="stat-foot">Analyses recorded so far</div></mat-card>
@@ -92,8 +104,18 @@ export class DashboardComponent implements OnInit {
   private api = inject(ApiService);
   private auth = inject(SupabaseService);
   private router = inject(Router);
+  private github = inject(GithubService);
+  private route = inject(ActivatedRoute);
   repositories: RepositoryItem[] = [];
   analyses: AnalysisItem[] = [];
+  githubRepositories: GitHubRepository[] = [];
+
+  githubInstallations: GitHubInstallation[] = [];
+
+  githubLoading = false;
+  githubConnecting = false;
+  githubError = '';
+  githubMessage = '';
   userEmail = '';
   repoName = '';
   showAdd = false;
@@ -103,9 +125,82 @@ export class DashboardComponent implements OnInit {
   get initials(): string { return (this.userEmail.split('@')[0] || 'TP').slice(0, 2).toUpperCase(); }
 
   ngOnInit(): void {
-    void this.load();
-    void this.auth.user().then(user => this.userEmail = user?.email ?? '');
+  void this.load();
+
+  void this.auth.user().then(user => {
+    this.userEmail = user?.email ?? '';
+  });
+
+  const githubStatus =
+    this.route.snapshot.queryParamMap.get('github');
+
+  if (githubStatus === 'connected') {
+    this.githubMessage = 'GitHub connected successfully!';
+  } else if (githubStatus === 'error') {
+    this.githubError = 'GitHub connection failed. Please try again.';
+  } else if (githubStatus === 'pending') {
+    this.githubMessage = 'GitHub authorization is pending.';
   }
+
+  if (githubStatus) {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { github: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
+  this.loadGithubData();
+}
+
+connectGithub(): void {
+  this.githubConnecting = true;
+  this.githubError = '';
+
+  this.github.connect().subscribe({
+    next: response => {
+      window.location.assign(response.url);
+    },
+    error: err => {
+      this.githubConnecting = false;
+      this.githubError =
+        err?.error?.message ??
+        'Unable to connect to GitHub.';
+    }
+  });
+}
+
+loadGithubData(): void {
+  this.githubLoading = true;
+  this.githubError = '';
+
+  this.github.installations().subscribe({
+    next: installations => {
+      this.githubInstallations = installations;
+
+      this.github.repositories().subscribe({
+        next: repositories => {
+          this.githubRepositories = repositories;
+          this.githubLoading = false;
+        },
+        error: err => {
+          this.githubError =
+            err?.error?.message ??
+            'Unable to load GitHub repositories.';
+          this.githubLoading = false;
+        }
+      });
+    },
+    error: err => {
+      this.githubError =
+        err?.error?.message ??
+        'Unable to load GitHub installations.';
+      this.githubLoading = false;
+    }
+  });
+}
+
   async load(): Promise<void> {
     this.api.repositories().subscribe({ next: data => this.repositories = data, error: err => console.error(err) });
     this.api.analyses().subscribe({ next: data => this.analyses = data, error: err => console.error(err) });

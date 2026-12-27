@@ -8,3 +8,4 @@ coverage/
 !.env.local.example
 .DS_Store
 *.log
+private-key.pem
