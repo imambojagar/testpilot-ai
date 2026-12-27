@@ -1,4 +1,3 @@
-
 import { Module } from '@nestjs/common';
 
 import { ConfigModule } from './config/config.module';
@@ -10,6 +9,7 @@ import { RepositoriesController } from './repositories/repositories.controller';
 import { AnalysesController } from './analyses/analyses.controller';
 
 import { GithubModule } from './github/github.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -17,6 +17,7 @@ import { GithubModule } from './github/github.module';
     SupabaseModule,
     AuthModule,
     GithubModule,
+    AiModule,
   ],
   controllers: [
     AppController,

@@ -6,13 +6,11 @@ import {
   UnauthorizedException,
   NotFoundException,
 } from '@nestjs/common';
-
-import { App } from '@octokit/app';
 import { Octokit } from 'octokit';
+import { App } from '@octokit/app';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-
 import { SupabaseService } from '../supabase/supabase.service';
 
 export interface GitHubRepository {
@@ -426,6 +424,82 @@ async getRepositories(userId: string): Promise<GitHubRepository[]> {
   return results;
 }
 
+async importRepositories(userId: string, repositoryIds: number[]) {
+  if (!Array.isArray(repositoryIds) || repositoryIds.length === 0) {
+    throw new BadRequestException('Select at least one repository');
+  }
+
+  const uniqueIds = [...new Set(repositoryIds.map(Number))];
+
+  if (uniqueIds.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+    throw new BadRequestException('Invalid repository selection');
+  }
+
+  // Only import repositories accessible through this user's GitHub App installation.
+  const availableRepositories = await this.getRepositories(userId);
+
+  const selectedRepositories = availableRepositories.filter(repo =>
+    uniqueIds.includes(Number(repo.id))
+  );
+
+  if (selectedRepositories.length !== uniqueIds.length) {
+    throw new BadRequestException(
+      'One or more selected repositories are not accessible to this account'
+    );
+  }
+
+  // Check which repositories are already in this user's workspace.
+  const { data: existingRepositories, error: existingError } =
+    await this.supabase.admin
+      .from('repositories')
+      .select('full_name')
+      .eq('owner_id', userId);
+
+  if (existingError) {
+    throw new InternalServerErrorException(existingError.message);
+  }
+
+  const existingNames = new Set(
+    (existingRepositories ?? []).map(repo => repo.full_name)
+  );
+
+  const newRepositories = selectedRepositories
+    .filter(repo => !existingNames.has(repo.fullName))
+    .map(repo => ({
+      owner_id: userId,
+      name: repo.name,
+      full_name: repo.fullName,
+      provider: 'github',
+      default_branch: repo.defaultBranch || 'main'
+    }));
+
+  const skipped = selectedRepositories.length - newRepositories.length;
+
+  if (newRepositories.length === 0) {
+    return {
+      imported: 0,
+      skipped,
+      message: 'All selected repositories are already in your workspace'
+    };
+  }
+
+  const { data, error } = await this.supabase.admin
+    .from('repositories')
+    .insert(newRepositories)
+    .select('id,name,full_name,provider,default_branch,created_at');
+
+  if (error) {
+    throw new InternalServerErrorException(error.message);
+  }
+
+  return {
+    imported: data?.length ?? 0,
+    skipped,
+    repositories: data ?? [],
+    message: 'Selected GitHub repositories imported successfully'
+  };
+}
+
 
   async getInstallationForUser(
     userId: string,
@@ -446,4 +520,268 @@ async getRepositories(userId: string): Promise<GitHubRepository[]> {
 
     return data;
   }
+
+ async getBranches(userId: string, fullName: string) {
+  const repository = (await this.getRepositories(userId))
+    .find(
+      repo =>
+        repo.fullName.toLowerCase() === fullName.toLowerCase(),
+    );
+
+  if (!repository) {
+    throw new NotFoundException(
+      'Repository not found or not accessible to this user.',
+    );
+  }
+
+  const app = this.getGithubApp();
+
+  const octokit = await app.getInstallationOctokit(
+    Number(repository.installationId),
+  );
+
+  const branches: any[] = [];
+  let page = 1;
+  const perPage = 100;
+
+  while (true) {
+    const response = await octokit.request(
+      'GET /repos/{owner}/{repo}/branches',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        per_page: perPage,
+        page,
+      },
+    );
+
+    branches.push(...response.data);
+
+    if (response.data.length < perPage) {
+      break;
+    }
+
+    page++;
+  }
+
+  return branches.map(branch => ({
+    name: branch.name,
+    commitSha: branch.commit.sha,
+    protected: branch.protected,
+  }));
+}
+
+async getPullRequests(
+  userId: string,
+  fullName: string,
+  state: 'open' | 'closed' | 'all' = 'open',
+) {
+  const repository = (await this.getRepositories(userId))
+    .find(
+      repo =>
+        repo.fullName.toLowerCase() === fullName.toLowerCase(),
+    );
+
+  if (!repository) {
+    throw new NotFoundException(
+      'Repository not found or not accessible to this user.',
+    );
+  }
+
+  const app = this.getGithubApp();
+
+  const octokit = await app.getInstallationOctokit(
+    Number(repository.installationId),
+  );
+
+  const pullRequests: any[] = [];
+  let page = 1;
+  const perPage = 100;
+
+  while (true) {
+    const response = await octokit.request(
+      'GET /repos/{owner}/{repo}/pulls',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        state,
+        sort: 'updated',
+        direction: 'desc',
+        per_page: perPage,
+        page,
+      },
+    );
+
+    pullRequests.push(...response.data);
+
+    if (response.data.length < perPage) {
+      break;
+    }
+
+    page++;
+  }
+
+  return pullRequests.map(pr => ({
+    id: pr.id,
+    number: pr.number,
+    title: pr.title,
+    state: pr.state,
+    author: pr.user?.login ?? 'Unknown',
+    sourceBranch: pr.head.ref,
+    targetBranch: pr.base.ref,
+    htmlUrl: pr.html_url,
+    draft: pr.draft,
+    createdAt: pr.created_at,
+    updatedAt: pr.updated_at,
+  }));
+}
+
+
+  // STEP 7: Fetch complete pull request details and changed files
+
+  async getPullRequestDetails(
+    userId: string,
+    fullName: string,
+    pullNumber: number,
+  ) {
+    if (!Number.isSafeInteger(pullNumber) || pullNumber <= 0) {
+      throw new BadRequestException('Invalid pull request number.');
+    }
+
+    // Verify that this repository belongs to the user's accessible installations.
+    const repository = (await this.getRepositories(userId)).find(
+      (repo) =>
+        repo.fullName.toLowerCase() === fullName.toLowerCase(),
+    );
+
+    if (!repository) {
+      throw new NotFoundException(
+        'Repository not found or not accessible to this user.',
+      );
+    }
+
+    const [owner, repoName] = repository.fullName.split('/');
+
+    const app = this.getGithubApp();
+
+    const octokit = await app.getInstallationOctokit(
+      Number(repository.installationId),
+    );
+
+    try {
+      // Fetch pull request metadata.
+      const prResponse = await octokit.request(
+        'GET /repos/{owner}/{repo}/pulls/{pull_number}',
+        {
+          owner,
+          repo: repoName,
+          pull_number: pullNumber,
+        },
+      );
+
+      const pr = prResponse.data;
+
+      // Fetch changed files (GitHub API supports up to 300 files per PR).
+      const changedFiles: any[] = [];
+      const perPage = 100;
+      let page = 1;
+
+      while (changedFiles.length < 300) {
+        const response = await octokit.request(
+          'GET /repos/{owner}/{repo}/pulls/{pull_number}/files',
+          {
+            owner,
+            repo: repoName,
+            pull_number: pullNumber,
+            per_page: perPage,
+            page,
+          },
+        );
+
+        changedFiles.push(...response.data);
+
+        if (response.data.length < perPage) {
+          break;
+        }
+
+        page++;
+      }
+
+      return {
+        repository: {
+          name: repository.name,
+          fullName: repository.fullName,
+          owner: repository.owner,
+          defaultBranch: repository.defaultBranch,
+        },
+
+        pullRequest: {
+          id: pr.id,
+          number: pr.number,
+          title: pr.title,
+          description: pr.body,
+          state: pr.state,
+          author: pr.user?.login ?? 'Unknown',
+          htmlUrl: pr.html_url,
+          sourceBranch: pr.head.ref,
+          targetBranch: pr.base.ref,
+          baseCommitSha: pr.base.sha,
+          headCommitSha: pr.head.sha,
+          additions: pr.additions,
+          deletions: pr.deletions,
+          changedFiles: pr.changed_files,
+          createdAt: pr.created_at,
+          updatedAt: pr.updated_at,
+        },
+
+        files: changedFiles.map((file) => ({
+          filename: file.filename,
+          previousFilename: file.previous_filename ?? null,
+          status: file.status,
+          additions: file.additions,
+          deletions: file.deletions,
+          changes: file.changes,
+          patch: file.patch ?? null,
+          patchAvailable: Boolean(file.patch),
+          blobUrl: file.blob_url,
+          rawUrl: file.raw_url,
+        })),
+
+        statistics: {
+          totalFiles: changedFiles.length,
+          additions: changedFiles.reduce(
+            (total, file) => total + file.additions,
+            0,
+          ),
+          deletions: changedFiles.reduce(
+            (total, file) => total + file.deletions,
+            0,
+          ),
+          filesWithoutPatch: changedFiles.filter(
+            (file) => !file.patch,
+          ).length,
+        },
+      };
+    } catch (error) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof NotFoundException
+      ) {
+        throw error;
+      }
+
+      if ((error as { status?: number })?.status === 404) {
+        throw new NotFoundException(
+          'Pull request not found or inaccessible.',
+        );
+      }
+
+      console.error('GitHub PR details retrieval failed:', error);
+
+      throw new InternalServerErrorException(
+        'Unable to retrieve pull request details from GitHub.',
+      );
+    }
+  }
+
 }

@@ -37,4 +37,18 @@ export class ApiService {
       default_branch: 'main'
     });
   }
+
+  importGithubRepositories(repositoryIds: number[]): Observable<GitHubImportResponse> {
+  return this.http.post<GitHubImportResponse>(
+    `${environment.apiBaseUrl}/github/repositories/import`,
+    { repositoryIds }
+  );
+}
+}
+
+export interface GitHubImportResponse {
+  imported: number;
+  skipped: number;
+  message: string;
+  repositories?: RepositoryItem[];
 }

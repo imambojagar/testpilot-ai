@@ -41,3 +41,21 @@ button,input{font:inherit}
   display: flex;
   align-items: center;
 }
+
+.github-panel {
+  margin-bottom: 20px;
+}
+
+.github-panel input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+  accent-color: #6478ed;
+}
+
+.github-panel a {
+  color: #596bd1;
+  font-size: 11px;
+  text-decoration: none;
+  font-weight: 700;
+}

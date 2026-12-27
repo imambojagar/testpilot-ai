@@ -26,6 +26,12 @@ console.log('Supabase environment check:', {
   serviceRoleKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
 });
 
+console.log('GitHub environment check:', {
+  clientId: !!process.env.GITHUB_CLIENT_ID,
+  clientSecret: !!process.env.GITHUB_CLIENT_SECRET,
+  appId: !!process.env.GITHUB_APP_ID,
+});
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');

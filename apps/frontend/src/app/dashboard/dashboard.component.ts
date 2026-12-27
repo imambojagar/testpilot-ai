@@ -64,6 +64,97 @@ import {
           <mat-card class="stat-card"><div class="stat-head">PULL REQUEST ANALYSES <mat-icon>analytics</mat-icon></div><div class="stat-value">{{ analyses.length }}</div><div class="stat-foot">Analyses recorded so far</div></mat-card>
           <mat-card class="stat-card"><div class="stat-head">TESTS GENERATED <mat-icon>code</mat-icon></div><div class="stat-value">—</div><div class="stat-foot">Available in a later stage</div></mat-card>
         </div>
+        <!-- GitHub Repository Selection -->
+<mat-card class="panel github-panel">
+
+  <div class="panel-heading">
+    <div>
+      <h2>GitHub Repositories</h2>
+      <p>Repositories accessible through your GitHub App</p>
+    </div>
+
+    <span class="connected">
+      {{ githubRepositories.length }} Available
+    </span>
+  </div>
+
+  <div class="empty" *ngIf="githubLoading">
+    <mat-icon>sync</mat-icon>
+    <span>Loading GitHub repositories...</span>
+  </div>
+
+  <div class="empty" *ngIf="!githubLoading && githubError">
+    <mat-icon>error_outline</mat-icon>
+    <b>Unable to load repositories</b>
+    <span>{{ githubError }}</span>
+  </div>
+
+  <div
+    class="empty"
+    *ngIf="!githubLoading && !githubError && !githubRepositories.length"
+  >
+    <mat-icon>account_tree</mat-icon>
+    <b>No GitHub repositories found</b>
+    <span>
+      Check whether your GitHub App has access to any repositories.
+    </span>
+  </div>
+
+  <div
+    class="repo-row"
+    *ngFor="let repo of githubRepositories"
+  >
+    <input
+      type="checkbox"
+      [checked]="isGithubRepoSelected(repo.id)"
+      (change)="toggleGithubRepository(
+        repo.id,
+        $any($event.target).checked
+      )"
+    />
+    
+
+    <div class="repo-symbol">
+      <mat-icon>code</mat-icon>
+    </div>
+
+    <div class="repo-info">
+      <b>{{ repo.fullName }}</b>
+
+      <span>
+        {{ repo.private ? 'Private' : 'Public' }}
+        · {{ repo.defaultBranch }} branch
+      </span>
+
+      <span *ngIf="repo.description">
+        {{ repo.description }}
+      </span>
+    </div>
+
+    <a
+      [href]="repo.htmlUrl"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      View
+    </a>
+
+    <button
+      mat-raised-button
+      color="primary"
+      (click)="importSelectedGithubRepositories()"
+      [disabled]="githubImporting || selectedGithubRepoIds.size === 0"
+    >
+      {{ githubImporting ? 'Importing...' : 'Import Selected Repositories' }}
+    </button>
+
+  </div>
+
+  <div class="panel-heading">
+    <b>Selected: {{ selectedGithubRepoIds.size }}</b>
+  </div>
+
+</mat-card>
         <div class="section-grid">
           <mat-card class="panel repo-panel">
             <div class="panel-heading"><div><h2>Repositories</h2><p>Projects in your workspace</p></div><button mat-button color="primary" (click)="showAdd=true">Add repository</button></div>
@@ -109,6 +200,23 @@ export class DashboardComponent implements OnInit {
   repositories: RepositoryItem[] = [];
   analyses: AnalysisItem[] = [];
   githubRepositories: GitHubRepository[] = [];
+  selectedGithubRepoIds = new Set<number>();
+
+isGithubRepoSelected(id: number): boolean {
+  return this.selectedGithubRepoIds.has(id);
+}
+
+toggleGithubRepository(id: number, checked: boolean): void {
+  const selected = new Set(this.selectedGithubRepoIds);
+
+  if (checked) {
+    selected.add(id);
+  } else {
+    selected.delete(id);
+  }
+
+  this.selectedGithubRepoIds = selected;
+}
 
   githubInstallations: GitHubInstallation[] = [];
 
@@ -213,6 +321,37 @@ loadGithubData(): void {
       next: item => { this.repositories = [item, ...this.repositories]; this.repoName = ''; this.showAdd = false; this.saving = false; },
       error: err => { this.error = err?.error?.message ?? 'Could not save repository. Check your API and database setup.'; this.saving = false; }
     });
+  }githubImporting = false;
+
+importSelectedGithubRepositories(): void {
+  const repositoryIds = Array.from(this.selectedGithubRepoIds);
+
+  if (repositoryIds.length === 0) {
+    this.githubMessage = 'Please select at least one repository.';
+    return;
   }
+
+  this.githubImporting = true;
+  this.githubError = '';
+  this.githubMessage = '';
+
+  this.api.importGithubRepositories(repositoryIds).subscribe({
+    next: response => {
+      this.githubImporting = false;
+      this.githubMessage = response.message;
+      this.selectedGithubRepoIds.clear();
+
+      // Refresh the existing workspace repository list.
+      this.load();
+    },
+    error: error => {
+      this.githubImporting = false;
+      this.githubError =
+        error.error?.message || 'Unable to import selected repositories.';
+    }
+  });
+}
+
+
   async signOut(): Promise<void> { await this.auth.signOut(); await this.router.navigateByUrl('/login'); }
 }
