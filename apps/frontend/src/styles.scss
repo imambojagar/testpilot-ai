@@ -1,0 +1,61 @@
+@import '@angular/material/prebuilt-themes/indigo-pink.css';
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:'DM Sans',Arial,sans-serif;background:#f6f8fc}
+button,input{font:inherit}
+.mat-mdc-form-field{font-size:13px}
+.github-panel {
+  margin-bottom: 20px;
+}
+
+.github-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 20px;
+  font-size: 12px;
+  color: #5869c8;
+  background: #f5f6ff;
+}
+
+.github-message {
+  padding: 12px 20px;
+  color: #21865e;
+  font-size: 12px;
+}
+
+.github-error {
+  padding: 12px 20px;
+  color: #c62828;
+  font-size: 12px;
+}
+
+.github-message mat-icon,
+.github-error mat-icon {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.repo-row a {
+  color: #6879d5;
+  display: flex;
+  align-items: center;
+}
+
+.github-panel {
+  margin-bottom: 20px;
+}
+
+.github-panel input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+  accent-color: #6478ed;
+}
+
+.github-panel a {
+  color: #596bd1;
+  font-size: 11px;
+  text-decoration: none;
+  font-weight: 700;
+}
