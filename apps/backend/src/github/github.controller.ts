@@ -10,9 +10,7 @@ import {
   Body,
   BadRequestException,
 } from '@nestjs/common';
-
 import type { Request, Response } from 'express';
-
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
 import {
   GithubService,
