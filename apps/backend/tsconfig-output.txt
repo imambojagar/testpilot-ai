@@ -1,0 +1,52 @@
+{
+    "compilerOptions": {
+        "module": "commonjs",
+        "declaration": true,
+        "removeComments": true,
+        "emitDecoratorMetadata": true,
+        "experimentalDecorators": true,
+        "allowSyntheticDefaultImports": true,
+        "target": "es2022",
+        "sourceMap": true,
+        "outDir": "./dist",
+        "rootDir": "./src",
+        "incremental": true,
+        "skipLibCheck": true,
+        "strictNullChecks": true,
+        "noImplicitAny": false,
+        "strictBindCallApply": false,
+        "forceConsistentCasingInFileNames": true,
+        "noFallthroughCasesInSwitch": true,
+        "useDefineForClassFields": true
+    },
+    "files": [
+        "./src/app.controller.ts",
+        "./src/app.module.ts",
+        "./src/main.ts",
+        "./src/ai/ai.controller.ts",
+        "./src/ai/ai.module.ts",
+        "./src/ai/ai.service.ts",
+        "./src/analyses/analyses.controller.ts",
+        "./src/auth/auth.module.ts",
+        "./src/auth/current-user.decorator.ts",
+        "./src/auth/supabase-auth.guard.ts",
+        "./src/config/config.module.ts",
+        "./src/github/github.controller.ts",
+        "./src/github/github.module.ts",
+        "./src/github/github.service.ts",
+        "./src/github/dto/select-repository.dto.ts",
+        "./src/repositories/create-repository.dto.ts",
+        "./src/repositories/repositories.controller.ts",
+        "./src/supabase/supabase.module.ts",
+        "./src/supabase/supabase.service.ts"
+    ],
+    "include": [
+        "src/**/*.ts"
+    ],
+    "exclude": [
+        "node_modules",
+        "test",
+        "dist",
+        "**/*spec.ts"
+    ]
+}
