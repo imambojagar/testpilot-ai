@@ -21,6 +21,75 @@ export interface AnalysisItem {
   pr_number?: number;
 }
 
+export interface TestScenario {
+  title: string;
+  description: string;
+  testType: string;
+  priority: string;
+  expectedResult: string;
+}
+
+export interface RegressionRisk {
+  title: string;
+  description: string;
+  severity: string;
+  affectedArea: string;
+  recommendation: string;
+}
+
+export interface ImpactedModule {
+  name: string;
+  reason: string;
+  risk: string;
+}
+
+export interface ChangedFileAnalysis {
+  filename: string;
+  purpose: string;
+  impact: string;
+}
+
+export interface PullRequestAnalysisResult {
+  success: boolean;
+  provider: string;
+  model: string;
+  repository: {
+    name: string;
+    fullName: string;
+    owner: string;
+    defaultBranch: string;
+  };
+  pullRequest: {
+    number: number;
+    title: string;
+    htmlUrl: string;
+    state: string;
+    headCommitSha: string;
+    changedFiles: number;
+    additions: number;
+    deletions: number;
+  };
+  analysis: {
+    summary: string;
+    overallRisk: string;
+    riskScore: number;
+    riskExplanation: string;
+    changedFiles: ChangedFileAnalysis[];
+    impactedModules: ImpactedModule[];
+    regressionRisks: RegressionRisk[];
+    testScenarios: TestScenario[];
+    recommendations: string[];
+    limitations: string[];
+  };
+  analyzedAt: string;
+  savedAnalysis: {
+    id: string;
+    status: string;
+    created_at?: string;
+  };
+  message: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
@@ -42,6 +111,19 @@ export class ApiService {
   return this.http.post<GitHubImportResponse>(
     `${environment.apiBaseUrl}/github/repositories/import`,
     { repositoryIds }
+  );
+}
+
+analyzePullRequest(
+  fullName: string,
+  pullNumber: number
+): Observable<PullRequestAnalysisResult> {
+  return this.http.post<PullRequestAnalysisResult>(
+    `${environment.apiBaseUrl}/ai/analyze-pr`,
+    {
+      fullName,
+      pullNumber
+    }
   );
 }
 }

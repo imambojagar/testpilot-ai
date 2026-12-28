@@ -29,6 +29,26 @@ export interface GitHubRepository {
   account: string;
 }
 
+export interface GitHubPullRequest {
+  id: number;
+  number: number;
+  title: string;
+  state: string;
+  author: string;
+  sourceBranch: string;
+  targetBranch: string;
+  htmlUrl: string;
+  draft: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GitHubBranch {
+  name: string;
+  commitSha: string;
+  protected: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -52,4 +72,25 @@ export class GithubService {
       `${environment.apiBaseUrl}/github/repositories`
     );
   }
+
+  pullRequests(
+  fullName: string,
+  state: 'open' | 'closed' | 'all' = 'open'
+): Observable<GitHubPullRequest[]> {
+  return this.http.get<GitHubPullRequest[]>(
+    `${environment.apiBaseUrl}/auth/github/pull-requests`,
+    {
+      params: { fullName, state }
+    }
+  );
+}
+
+branches(fullName: string): Observable<GitHubBranch[]> {
+  return this.http.get<GitHubBranch[]>(
+    `${environment.apiBaseUrl}/auth/github/branches`,
+    {
+      params: { fullName }
+    }
+  );
+}
 }

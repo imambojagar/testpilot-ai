@@ -10,6 +10,7 @@
   "dependencies": {
     "@google/genai": "^3.12.0",
     "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^12.1.2",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@octokit/app": "^16.1.5",

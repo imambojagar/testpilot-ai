@@ -11,19 +11,21 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { SupabaseService } from '../core/supabase.service';
-import { ApiService, RepositoryItem, AnalysisItem } from '../core/api.service';
+import { ApiService, RepositoryItem, AnalysisItem, PullRequestAnalysisResult } from '../core/api.service';
 import { Router } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import {
   GithubService,
   GitHubRepository,
-  GitHubInstallation
+  GitHubInstallation,
+  GitHubPullRequest
 } from '../core/github.service';
+import { MatSelectModule } from '@angular/material/select';
 
 @Component({
   standalone: true,
   selector: 'app-dashboard',
-  imports: [CommonModule, DatePipe, FormsModule, MatToolbarModule, MatSidenavModule, MatIconModule, MatButtonModule, MatCardModule, MatTableModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  imports: [CommonModule, DatePipe, FormsModule, MatToolbarModule, MatSidenavModule, MatIconModule, MatButtonModule, MatCardModule, MatTableModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   template: `
   <div class="app-frame">
     <aside class="sidebar">
@@ -155,6 +157,153 @@ import {
   </div>
 
 </mat-card>
+
+<!-- AI Pull Request Analysis -->
+<mat-card class="panel ai-analysis-panel">
+
+  <div class="panel-heading">
+    <div>
+      <h2>AI Pull Request Analysis</h2>
+      <p>Analyze GitHub pull requests with Gemini AI</p>
+    </div>
+    <mat-icon>auto_awesome</mat-icon>
+  </div>
+
+  <div class="analysis-controls">
+
+    <mat-form-field appearance="outline">
+      <mat-label>Select repository</mat-label>
+
+      <mat-select
+        [(ngModel)]="selectedAnalysisRepository"
+        (ngModelChange)="onAnalysisRepositoryChange($event)"
+      >
+        <mat-option
+          *ngFor="let repo of repositories"
+          [value]="repo.full_name"
+        >
+          {{ repo.full_name }}
+        </mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Select pull request</mat-label>
+
+      <mat-select [(ngModel)]="selectedPullNumber">
+
+        <mat-option
+          *ngFor="let pr of pullRequests"
+          [value]="pr.number"
+        >
+          #{{ pr.number }} — {{ pr.title }}
+        </mat-option>
+
+      </mat-select>
+    </mat-form-field>
+
+    <button
+      mat-flat-button
+      color="primary"
+      [disabled]="
+        aiAnalyzing ||
+        !selectedAnalysisRepository ||
+        !selectedPullNumber
+      "
+      (click)="analyzeSelectedPullRequest()"
+    >
+      <mat-icon>auto_awesome</mat-icon>
+      {{ aiAnalyzing ? 'Analyzing...' : 'Analyze with AI' }}
+    </button>
+
+  </div>
+
+  <div class="empty" *ngIf="pullRequestsLoading">
+    Loading pull requests...
+  </div>
+
+  <div class="empty" *ngIf="
+    selectedAnalysisRepository &&
+    !pullRequestsLoading &&
+    !pullRequests.length
+  ">
+    No open pull requests found for this repository.
+  </div>
+
+  <p class="inline-error" *ngIf="analysisError">
+    {{ analysisError }}
+  </p>
+
+  <!-- AI Analysis Results -->
+  <div *ngIf="latestAnalysis as result" class="analysis-results">
+
+    <div class="result-summary">
+      <h3>{{ result.pullRequest.title }}</h3>
+
+      <p>{{ result.analysis.summary }}</p>
+
+      <div class="risk-summary">
+        <span>Overall risk</span>
+        <strong>{{ result.analysis.overallRisk }}</strong>
+
+        <span>Risk score</span>
+        <strong>{{ result.analysis.riskScore }}/100</strong>
+      </div>
+
+      <a
+        [href]="result.pullRequest.htmlUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        View pull request on GitHub
+      </a>
+    </div>
+
+    <h3>Impacted modules</h3>
+
+    <div
+      class="analysis-item"
+      *ngFor="let module of result.analysis.impactedModules"
+    >
+      <b>{{ module.name }}</b>
+      <p>{{ module.reason }}</p>
+      <span>Risk: {{ module.risk }}</span>
+    </div>
+
+    <h3>Regression risks</h3>
+
+    <div
+      class="analysis-item"
+      *ngFor="let risk of result.analysis.regressionRisks"
+    >
+      <b>{{ risk.title }} — {{ risk.severity }}</b>
+      <p>{{ risk.description }}</p>
+      <p><b>Recommendation:</b> {{ risk.recommendation }}</p>
+    </div>
+
+    <h3>Suggested test scenarios</h3>
+
+    <div
+      class="analysis-item"
+      *ngFor="let test of result.analysis.testScenarios"
+    >
+      <b>{{ test.title }}</b>
+      <p>{{ test.description }}</p>
+      <span>{{ test.testType }} · {{ test.priority }}</span>
+      <p><b>Expected result:</b> {{ test.expectedResult }}</p>
+    </div>
+
+    <h3>Recommendations</h3>
+
+    <ul>
+      <li *ngFor="let recommendation of result.analysis.recommendations">
+        {{ recommendation }}
+      </li>
+    </ul>
+
+  </div>
+
+</mat-card>
         <div class="section-grid">
           <mat-card class="panel repo-panel">
             <div class="panel-heading"><div><h2>Repositories</h2><p>Projects in your workspace</p></div><button mat-button color="primary" (click)="showAdd=true">Add repository</button></div>
@@ -201,6 +350,16 @@ export class DashboardComponent implements OnInit {
   analyses: AnalysisItem[] = [];
   githubRepositories: GitHubRepository[] = [];
   selectedGithubRepoIds = new Set<number>();
+  // AI PR Analysis
+selectedAnalysisRepository = '';
+pullRequests: GitHubPullRequest[] = [];
+selectedPullNumber: number | null = null;
+
+pullRequestsLoading = false;
+aiAnalyzing = false;
+analysisError = '';
+
+latestAnalysis: PullRequestAnalysisResult | null = null;
 
 isGithubRepoSelected(id: number): boolean {
   return this.selectedGithubRepoIds.has(id);
@@ -354,4 +513,64 @@ importSelectedGithubRepositories(): void {
 
 
   async signOut(): Promise<void> { await this.auth.signOut(); await this.router.navigateByUrl('/login'); }
+
+onAnalysisRepositoryChange(fullName: string): void {
+  this.selectedAnalysisRepository = fullName;
+  this.pullRequests = [];
+  this.selectedPullNumber = null;
+  this.latestAnalysis = null;
+  this.analysisError = '';
+
+  if (!fullName) {
+    return;
+  }
+
+  this.pullRequestsLoading = true;
+
+  this.github.pullRequests(fullName, 'open').subscribe({
+    next: data => {
+      this.pullRequests = data;
+      this.pullRequestsLoading = false;
+    },
+    error: err => {
+      this.analysisError =
+        err?.error?.message ?? 'Unable to load pull requests.';
+
+      this.pullRequestsLoading = false;
+    }
+  });
+}
+
+analyzeSelectedPullRequest(): void {
+  if (
+    !this.selectedAnalysisRepository ||
+    !this.selectedPullNumber
+  ) {
+    this.analysisError = 'Please select a repository and pull request.';
+    return;
+  }
+
+  this.aiAnalyzing = true;
+  this.analysisError = '';
+  this.latestAnalysis = null;
+
+  this.api.analyzePullRequest(
+    this.selectedAnalysisRepository,
+    this.selectedPullNumber
+  ).subscribe({
+    next: result => {
+      this.latestAnalysis = result;
+      this.aiAnalyzing = false;
+
+      // Refresh saved analysis history and dashboard statistics.
+      void this.load();
+    },
+    error: err => {
+      this.analysisError =
+        err?.error?.message ?? 'AI analysis failed. Please try again.';
+
+      this.aiAnalyzing = false;
+    }
+  });
+}
 }
