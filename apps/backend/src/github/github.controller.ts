@@ -216,14 +216,12 @@ export class GithubAuthController {
   ) {
     const repositoryName = validateFullName(fullName);
     const validPullNumber = validatePullRequestNumber(pullNumber);
-
     return this.githubService.getPullRequestDetails(
       user.id,
       repositoryName,
       validPullNumber,
     );
   }
-
 }
 
 // ======================================================
