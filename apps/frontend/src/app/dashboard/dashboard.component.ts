@@ -158,6 +158,13 @@ import { MatSelectModule } from '@angular/material/select';
 
 </mat-card>
 
+<button
+  mat-raised-button
+  color="primary"
+  (click)="testGeneratedTestsApi()">
+  Test Generated Tests API
+</button>
+
 <!-- AI Pull Request Analysis -->
 <mat-card class="panel ai-analysis-panel">
 
@@ -570,6 +577,18 @@ analyzeSelectedPullRequest(): void {
         err?.error?.message ?? 'AI analysis failed. Please try again.';
 
       this.aiAnalyzing = false;
+    }
+  });
+}
+
+testGeneratedTestsApi(): void {
+  this.api.getGeneratedTests().subscribe({
+    next: response => {
+      console.log('Generated tests:', response);
+      console.log('Total generated:', response.total);
+    },
+    error: err => {
+      console.error('Generated tests API error:', err);
     }
   });
 }

@@ -1,20 +1,19 @@
-
 import {
   Controller,
   Get,
   Post,
   Body,
   Req,
+  Query,
   UseGuards,
   BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
-
 import type { Request } from 'express';
-
 import { AiService } from './ai.service';
 import { GithubService } from '../github/github.service';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { GenerateTestsDto } from './dto/generate-tests.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: {
@@ -126,4 +125,79 @@ export class AiController {
       message: 'Pull request analyzed and saved successfully.',
     };
   }
+
+
+/**
+ * Generate AI-powered test files for a saved PR analysis.
+ *
+ * POST /api/ai/generate-tests
+ */
+@Post('generate-tests')
+async generateTests(
+  @Body() dto: GenerateTestsDto,
+  @Req() req: AuthenticatedRequest,
+) {
+  // 1. Get authenticated Supabase user ID.
+  const userId = req.user?.id ?? req.user?.sub;
+
+  if (!userId) {
+    throw new UnauthorizedException(
+      'Authenticated user ID not found.',
+    );
+  }
+
+  // 2. Convert DTO lowercase test types
+  // to the uppercase values expected by AiService.
+  const testTypes = dto.testTypes?.map((type) => {
+    const typeMap = {
+      unit: 'Unit',
+      integration: 'Integration',
+      api: 'API',
+      regression: 'Regression',
+    } as const;
+
+    return typeMap[type];
+  });
+
+  // 3. Generate and save test files.
+  return this.aiService.generateTests(
+    userId,
+    dto.fullName,
+    dto.pullNumber,
+    dto.analysisId,
+    testTypes,
+  );
+}
+
+/**
+ * Retrieve generated test files for the authenticated user.
+ *
+ * GET /api/ai/generated-tests
+ * Optional query parameters:
+ * - analysisId
+ * - repositoryId
+ */
+@Get('generated-tests')
+async getGeneratedTests(
+  @Req() req: AuthenticatedRequest,
+  @Query('analysisId') analysisId?: string,
+  @Query('repositoryId') repositoryId?: string,
+) {
+  const userId = req.user?.id ?? req.user?.sub;
+
+  if (!userId) {
+    throw new UnauthorizedException(
+      'Authenticated user ID not found.',
+    );
+  }
+
+  return this.aiService.getGeneratedTests(
+    userId,
+    {
+      analysisId,
+      repositoryId,
+    },
+  );
+}
+
 }

@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams} from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { Observable } from 'rxjs';
+
 
 export interface RepositoryItem {
   id: string;
@@ -90,6 +91,29 @@ export interface PullRequestAnalysisResult {
   message: string;
 }
 
+export interface GeneratedTestItem {
+  id: string;
+  owner_id: string;
+  analysis_id: string;
+  repository_id: string;
+  pr_number: number;
+  head_sha: string | null;
+  source_filename: string;
+  test_filename: string;
+  test_type: string;
+  framework: string;
+  test_code: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GeneratedTestsResponse {
+  success: boolean;
+  total: number;
+  tests: GeneratedTestItem[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
@@ -124,6 +148,27 @@ analyzePullRequest(
       fullName,
       pullNumber
     }
+  );
+}
+
+getGeneratedTests(
+  analysisId?: string,
+  repositoryId?: string
+): Observable<GeneratedTestsResponse> {
+
+  let params = new HttpParams();
+
+  if (analysisId) {
+    params = params.set('analysisId', analysisId);
+  }
+
+  if (repositoryId) {
+    params = params.set('repositoryId', repositoryId);
+  }
+
+  return this.http.get<GeneratedTestsResponse>(
+    `${environment.apiBaseUrl}/ai/generated-tests`,
+    { params }
   );
 }
 }
