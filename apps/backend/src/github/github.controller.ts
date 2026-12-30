@@ -9,6 +9,7 @@ import {
   Post,
   Body,
   BadRequestException,
+  Param,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
@@ -264,4 +265,36 @@ export class GithubController {
       body.repositoryIds,
     );
   }
+
+  // Approve a generated test.
+@Post('generated-tests/:testId/approve')
+async approveGeneratedTest(
+  @CurrentUser() user: { id: string },
+  @Param('testId') testId: string,
+) {
+  return this.githubService.approveGeneratedTest(
+    user.id,
+    testId,
+  );
+}
+
+// Commit an approved generated test to GitHub.
+@Post('generated-tests/:testId/commit')
+async commitGeneratedTest(
+  @CurrentUser() user: { id: string },
+  @Param('testId') testId: string,
+  @Body() body: { branch: string },
+) {
+  if (!body?.branch?.trim()) {
+    throw new BadRequestException(
+      'Target GitHub branch is required.',
+    );
+  }
+
+  return this.githubService.commitGeneratedTest(
+    user.id,
+    testId,
+    body.branch,
+  );
+}
 }

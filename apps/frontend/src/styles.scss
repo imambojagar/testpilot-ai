@@ -121,3 +121,269 @@ button,input{font:inherit}
   font-size: 14px;
   margin-top: 22px;
 }
+
+
+/* Generated Tests Section */
+
+.generated-tests-panel {
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.generated-tests-panel .panel-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-icon {
+  color: #7181d7;
+  font-size: 20px;
+}
+
+.generated-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.generated-count {
+  background: #edf0ff;
+  color: #596ac7;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.generated-tests-list {
+  padding: 15px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.generated-test-card {
+  border: 1px solid #e8ecf4;
+  border-radius: 12px;
+  padding: 17px;
+  background: #fff;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.generated-test-card:hover {
+  border-color: #cbd3ff;
+  box-shadow: 0 5px 18px #26365b0d;
+}
+
+.test-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.test-file-icon {
+  width: 40px;
+  height: 40px;
+  background: #eff1ff;
+  color: #6879d5;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.test-file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.test-file-info b {
+  font-size: 12px;
+  color: #27344e;
+  overflow-wrap: anywhere;
+}
+
+.test-file-info span {
+  font-size: 10px;
+  color: #929caf;
+  overflow-wrap: anywhere;
+}
+
+.test-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #e9f8f1;
+  color: #29966f;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.test-status mat-icon {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.test-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 15px 0;
+}
+
+.metadata-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #f5f6fa;
+  color: #66728a;
+  font-size: 10px;
+}
+
+.metadata-chip mat-icon {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.test-code-details {
+  border: 1px solid #e9edf4;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.test-code-details summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 13px;
+  cursor: pointer;
+  list-style: none;
+  color: #5364be;
+  font-size: 11px;
+  font-weight: 700;
+  background: #fafbff;
+}
+
+.test-code-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.test-code-details summary .expand-icon {
+  margin-left: auto;
+  transition: transform .2s;
+}
+
+.test-code-details[open] summary .expand-icon {
+  transform: rotate(180deg);
+}
+
+.test-code-details pre {
+  margin: 0;
+  padding: 16px;
+  background: #111b32;
+  color: #d5def5;
+  overflow: auto;
+  max-height: 350px;
+  font-size: 11px;
+  line-height: 1.7;
+  white-space: pre;
+}
+
+.test-code-details code {
+  font-family: Consolas, Monaco, monospace;
+}
+
+.test-card-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 13px;
+  color: #9aa3b3;
+  font-size: 9px;
+  flex-wrap: wrap;
+}
+
+.test-card-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.test-card-footer mat-icon {
+  font-size: 13px;
+  width: 13px;
+  height: 13px;
+}
+
+.loading-icon {
+  animation: spin 1.2s linear infinite;
+}
+
+.error-icon {
+  color: #d65c5c;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media(max-width: 600px) {
+  .generated-tests-list {
+    padding: 10px;
+  }
+
+  .generated-test-card {
+    padding: 12px;
+  }
+
+  .test-card-header {
+    flex-wrap: wrap;
+  }
+
+  .test-status {
+    margin-left: auto;
+  }
+
+  .generated-header-actions {
+    gap: 2px;
+  }
+}
+
+
+.test-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.download-test-btn {
+  font-size: 10px;
+  height: 34px;
+  border-radius: 7px;
+}
+
+.download-test-btn mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+@media(max-width: 600px) {
+  .test-actions {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+}
