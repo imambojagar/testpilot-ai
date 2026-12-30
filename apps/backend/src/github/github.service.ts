@@ -26,6 +26,15 @@ export interface GitHubRepository {
   account: string;
 }
 
+export interface PullRequestSourceFile {
+  filename: string;
+  status: string;
+  sha: string;
+  sourceCode: string;
+  size: number;
+}
+
+
 @Injectable()
 export class GithubService {
   private githubApp?: App;
@@ -783,5 +792,198 @@ async getPullRequests(
       );
     }
   }
+
+
+/**
+ * Retrieve actual source files from the exact PR head commit.
+ * Used by TestPilot AI Stage 4 for test generation.
+ */
+async getPullRequestSourceFiles(
+  userId: string,
+  fullName: string,
+  pullNumber: number,
+) {
+  const details = await this.getPullRequestDetails(
+    userId,
+    fullName,
+    pullNumber,
+  );
+
+  const repository = (await this.getRepositories(userId)).find(
+    repo =>
+      repo.fullName.toLowerCase() === fullName.toLowerCase(),
+  );
+
+  if (!repository) {
+    throw new NotFoundException(
+      'Repository not found or not accessible.',
+    );
+  }
+
+  const app = this.getGithubApp();
+
+  const octokit = await app.getInstallationOctokit(
+    Number(repository.installationId),
+  );
+
+  const headSha = details.pullRequest.headCommitSha;
+
+  if (!headSha) {
+    throw new BadRequestException(
+      'Pull request head commit SHA is missing.',
+    );
+  }
+
+  // Angular source and related configuration files.
+  const supportedFiles = details.files.filter(file => {
+    const filename = file.filename.toLowerCase();
+
+    if (file.status === 'removed') {
+      return false;
+    }
+
+    // Exclude existing tests and declaration files.
+    if (
+      filename.endsWith('.spec.ts') ||
+      filename.endsWith('.test.ts') ||
+      filename.endsWith('.d.ts')
+    ) {
+      return false;
+    }
+
+    return (
+      filename.endsWith('.ts') ||
+      filename.endsWith('.html') ||
+      filename.endsWith('.scss') ||
+      filename.endsWith('.css') ||
+      filename.endsWith('package.json') ||
+      filename.endsWith('angular.json') ||
+      /tsconfig.*\.json$/.test(filename)
+    );
+  });
+
+  // Control GitHub API requests and Gemini token usage.
+  const MAX_FILES = 12;
+  const MAX_FILE_CHARS = 20000;
+  const MAX_TOTAL_CHARS = 80000;
+
+  const selectedFiles = supportedFiles.slice(0, MAX_FILES);
+
+  const sourceFiles: PullRequestSourceFile[] = [];
+  const limitations: string[] = [];
+
+  let remainingCharacters = MAX_TOTAL_CHARS;
+
+  for (const file of selectedFiles) {
+    if (remainingCharacters <= 0) {
+      limitations.push(
+        'Source retrieval stopped after reaching the total character limit.',
+      );
+      break;
+    }
+
+    try {
+      const response = await octokit.request(
+        'GET /repos/{owner}/{repo}/contents/{path}',
+        {
+          owner: repository.owner,
+          repo: repository.name,
+          path: file.filename,
+          ref: headSha,
+        },
+      );
+
+      const contentData = response.data as any;
+
+      if (
+        Array.isArray(contentData) ||
+        contentData.type !== 'file' ||
+        !contentData.content ||
+        contentData.encoding !== 'base64'
+      ) {
+        limitations.push(
+          `Unable to read source file: ${file.filename}`,
+        );
+        continue;
+      }
+
+      const decodedContent = Buffer.from(
+        contentData.content,
+        'base64',
+      ).toString('utf8');
+
+      const allowedCharacters = Math.min(
+        decodedContent.length,
+        MAX_FILE_CHARS,
+        remainingCharacters,
+      );
+
+      const sourceCode = decodedContent.slice(
+        0,
+        allowedCharacters,
+      );
+
+      if (decodedContent.length > sourceCode.length) {
+        limitations.push(
+          `Source truncated due to size limits: ${file.filename}`,
+        );
+      }
+
+      if (sourceCode.trim()) {
+        sourceFiles.push({
+          filename: file.filename,
+          status: file.status,
+          sha: contentData.sha,
+          sourceCode,
+          size: decodedContent.length,
+        });
+
+        remainingCharacters -= sourceCode.length;
+      }
+    } catch (error: any) {
+      this.loggerForSourceError(
+        file.filename,
+        error,
+      );
+
+      limitations.push(
+        `Unable to retrieve ${file.filename} from the PR head commit.`,
+      );
+    }
+  }
+
+  if (supportedFiles.length > MAX_FILES) {
+    limitations.push(
+      `Only ${MAX_FILES} of ${supportedFiles.length} eligible changed files were selected.`,
+    );
+  }
+
+  return {
+    repository: details.repository,
+    pullRequest: details.pullRequest,
+    headSha,
+    totalEligibleFiles: supportedFiles.length,
+    retrievedFiles: sourceFiles.length,
+    files: sourceFiles,
+    limitations,
+  };
+}
+
+/**
+ * Log source retrieval failures without exposing credentials.
+ */
+private loggerForSourceError(
+  filename: string,
+  error: any,
+) {
+  console.error(
+    `[Test Generation] Failed to retrieve ${filename}:`,
+    {
+      status: error?.status,
+      message: error?.message,
+    },
+  );
+}
+
 
 }
