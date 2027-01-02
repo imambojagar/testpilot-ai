@@ -985,5 +985,277 @@ private loggerForSourceError(
   );
 }
 
+/**
+ * Approve a generated test owned by the authenticated user.
+ */
+async approveGeneratedTest(
+  userId: string,
+  testId: string,
+) {
+  if (!testId?.trim()) {
+    throw new BadRequestException('Generated test ID is required.');
+  }
+
+  const { data: test, error: fetchError } =
+    await this.supabase.admin
+      .from('generated_tests')
+      .select('id, status')
+      .eq('id', testId)
+      .eq('owner_id', userId)
+      .maybeSingle();
+
+  if (fetchError) {
+    throw new InternalServerErrorException(
+      'Unable to retrieve generated test.',
+    );
+  }
+
+  if (!test) {
+    throw new NotFoundException(
+      'Generated test not found.',
+    );
+  }
+
+  if (test.status === 'committed') {
+    throw new BadRequestException(
+      'This generated test has already been committed.',
+    );
+  }
+
+  const { data, error } = await this.supabase.admin
+    .from('generated_tests')
+    .update({ status: 'approved' })
+    .eq('id', testId)
+    .eq('owner_id', userId)
+    .select('id, status')
+    .single();
+
+  if (error || !data) {
+    throw new InternalServerErrorException(
+      'Unable to approve generated test.',
+    );
+  }
+
+  return {
+    success: true,
+    message: 'Generated test approved successfully.',
+    test: data,
+  };
+}
+
+/**
+ * Commit an approved generated test to a connected GitHub repository.
+ */
+async commitGeneratedTest(
+  userId: string,
+  testId: string,
+  branch: string,
+) {
+  if (!testId?.trim()) {
+    throw new BadRequestException('Generated test ID is required.');
+  }
+
+  const targetBranch = branch?.trim();
+
+  if (
+    !targetBranch ||
+    targetBranch.length > 255 ||
+    targetBranch.startsWith('-') ||
+    /[\x00-\x20~^:?*\\[\]]/.test(targetBranch) ||
+    targetBranch.includes('..') ||
+    targetBranch.endsWith('/') ||
+    targetBranch.endsWith('.')
+  ) {
+    throw new BadRequestException('Invalid GitHub branch name.');
+  }
+
+  // Retrieve only a test owned by the authenticated user.
+  const { data: test, error: testError } =
+    await this.supabase.admin
+      .from('generated_tests')
+      .select(
+        'id, owner_id, repository_id, test_filename, test_code, status',
+      )
+      .eq('id', testId)
+      .eq('owner_id', userId)
+      .maybeSingle();
+
+  if (testError) {
+    throw new InternalServerErrorException(
+      'Unable to retrieve generated test.',
+    );
+  }
+
+  if (!test) {
+    throw new NotFoundException('Generated test not found.');
+  }
+
+  if (test.status !== 'approved') {
+    throw new BadRequestException(
+      'Approve the generated test before committing it.',
+    );
+  }
+
+  if (!test.test_code?.trim()) {
+    throw new BadRequestException(
+      'Generated test code is empty.',
+    );
+  }
+
+  const filePath = test.test_filename?.trim();
+
+  // Prevent absolute paths and directory traversal.
+  if (
+    !filePath ||
+    filePath.startsWith('/') ||
+    filePath.startsWith('\\') ||
+    filePath.includes('\\') ||
+    filePath.split('/').some(
+      segment => !segment || segment === '.' || segment === '..',
+    )
+  ) {
+    throw new BadRequestException(
+      'Generated test filename is invalid.',
+    );
+  }
+
+  // Confirm repository belongs to the same Supabase user.
+  const { data: savedRepository, error: repositoryError } =
+    await this.supabase.admin
+      .from('repositories')
+      .select('id, full_name')
+      .eq('id', test.repository_id)
+      .eq('owner_id', userId)
+      .maybeSingle();
+
+  if (repositoryError) {
+    throw new InternalServerErrorException(
+      'Unable to retrieve repository.',
+    );
+  }
+
+  if (!savedRepository) {
+    throw new NotFoundException(
+      'Repository not found in your TestPilot workspace.',
+    );
+  }
+
+  // Confirm repository is still accessible through this user's GitHub App.
+  const repository = (await this.getRepositories(userId)).find(
+    repo =>
+      repo.fullName.toLowerCase() ===
+      savedRepository.full_name.toLowerCase(),
+  );
+
+  if (!repository) {
+    throw new NotFoundException(
+      'GitHub repository is not accessible through your installation.',
+    );
+  }
+
+  // Confirm selected branch exists.
+  const branches = await this.getBranches(
+    userId,
+    repository.fullName,
+  );
+
+  if (!branches.some(item => item.name === targetBranch)) {
+    throw new NotFoundException(
+      'Selected branch was not found in the GitHub repository.',
+    );
+  }
+
+  const app = this.getGithubApp();
+
+  const octokit = await app.getInstallationOctokit(
+    Number(repository.installationId),
+  );
+
+  const [owner, repoName] = repository.fullName.split('/');
+
+  // Check whether the file already exists on the selected branch.
+  let existingSha: string | undefined;
+
+  try {
+    const existingFile = await octokit.request(
+      'GET /repos/{owner}/{repo}/contents/{path}',
+      {
+        owner,
+        repo: repoName,
+        path: filePath,
+        ref: targetBranch,
+      },
+    );
+
+    const content = existingFile.data as any;
+
+    if (Array.isArray(content) || content.type !== 'file') {
+      throw new BadRequestException(
+        'The target path is not an existing file.',
+      );
+    }
+
+    existingSha = content.sha;
+  } catch (error: any) {
+    if (error instanceof BadRequestException) {
+      throw error;
+    }
+
+    if (error?.status !== 404) {
+      console.error('GitHub existing-file check failed:', {
+        status: error?.status,
+        message: error?.message,
+      });
+
+      throw new InternalServerErrorException(
+        'Unable to check the target file on GitHub.',
+      );
+    }
+  }
+
+  // Create a new file or update the existing file.
+  const response = await octokit.request(
+    'PUT /repos/{owner}/{repo}/contents/{path}',
+    {
+      owner,
+      repo: repoName,
+      path: filePath,
+      message: `testpilot: add generated test ${filePath}`,
+      content: Buffer.from(test.test_code, 'utf8').toString('base64'),
+      branch: targetBranch,
+      ...(existingSha ? { sha: existingSha } : {}),
+    },
+  );
+
+  const commitSha = response.data.commit.sha;
+  const fileUrl = response.data.content?.html_url;
+
+  // Update status after GitHub confirms the commit.
+  const { error: statusError } = await this.supabase.admin
+    .from('generated_tests')
+    .update({ status: 'committed' })
+    .eq('id', testId)
+    .eq('owner_id', userId);
+
+  if (statusError) {
+    console.error(
+      'GitHub commit succeeded, but Supabase status update failed:',
+      statusError,
+    );
+  }
+
+  return {
+    success: true,
+    statusUpdated: !statusError,
+    message: existingSha
+      ? 'Generated test updated successfully on GitHub.'
+      : 'Generated test committed successfully to GitHub.',
+    repository: repository.fullName,
+    branch: targetBranch,
+    filename: filePath,
+    commitSha,
+    fileUrl,
+  };
+}
 
 }

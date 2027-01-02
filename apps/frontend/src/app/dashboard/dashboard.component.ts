@@ -11,7 +11,8 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { SupabaseService } from '../core/supabase.service';
-import { ApiService, RepositoryItem, AnalysisItem, PullRequestAnalysisResult } from '../core/api.service';
+import { ApiService, RepositoryItem, AnalysisItem, PullRequestAnalysisResult,  GeneratedTestItem,
+  GeneratedTestsResponse } from '../core/api.service';
 import { Router } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -64,7 +65,19 @@ import { MatSelectModule } from '@angular/material/select';
         <div class="stats-grid">
           <mat-card class="stat-card"><div class="stat-head">CONNECTED REPOSITORIES <mat-icon>source</mat-icon></div><div class="stat-value">{{ repositories.length }}</div><div class="stat-foot">Repository records in this workspace</div></mat-card>
           <mat-card class="stat-card"><div class="stat-head">PULL REQUEST ANALYSES <mat-icon>analytics</mat-icon></div><div class="stat-value">{{ analyses.length }}</div><div class="stat-foot">Analyses recorded so far</div></mat-card>
-          <mat-card class="stat-card"><div class="stat-head">TESTS GENERATED <mat-icon>code</mat-icon></div><div class="stat-value">—</div><div class="stat-foot">Available in a later stage</div></mat-card>
+          <mat-card class="stat-card">
+  <div class="stat-head">
+    TESTS GENERATED <mat-icon>code</mat-icon>
+  </div>
+
+  <div class="stat-value">
+    {{ generatedTestsTotal }}
+  </div>
+
+  <div class="stat-foot">
+    AI-generated test cases
+  </div>
+</mat-card>
         </div>
         <!-- GitHub Repository Selection -->
 <mat-card class="panel github-panel">
@@ -157,14 +170,6 @@ import { MatSelectModule } from '@angular/material/select';
   </div>
 
 </mat-card>
-
-<button
-  mat-raised-button
-  color="primary"
-  (click)="testGeneratedTestsApi()">
-  Test Generated Tests API
-</button>
-
 <!-- AI Pull Request Analysis -->
 <mat-card class="panel ai-analysis-panel">
 
@@ -311,6 +316,208 @@ import { MatSelectModule } from '@angular/material/select';
   </div>
 
 </mat-card>
+
+
+<!-- Generated Tests Dashboard -->
+<mat-card class="panel generated-tests-panel">
+
+  <div class="panel-heading">
+    <div>
+      <h2>
+        <mat-icon class="section-icon">terminal</mat-icon>
+        Generated Tests
+      </h2>
+
+      <p>AI-generated regression and unit tests</p>
+    </div>
+
+    <div class="generated-header-actions">
+
+      <span class="generated-count">
+        {{ generatedTestsTotal }} Tests
+      </span>
+
+      <button
+        mat-icon-button
+        color="primary"
+        matTooltip="Refresh generated tests"
+        [disabled]="generatedTestsLoading"
+        (click)="loadGeneratedTests()">
+
+        <mat-icon>refresh</mat-icon>
+
+      </button>
+
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div class="empty" *ngIf="generatedTestsLoading">
+
+    <mat-icon class="loading-icon">sync</mat-icon>
+
+    <b>Loading generated tests...</b>
+
+    <span>Fetching your AI-generated test records.</span>
+
+  </div>
+
+  <!-- Error -->
+  <div
+    class="empty"
+    *ngIf="!generatedTestsLoading && generatedTestsError">
+
+    <mat-icon class="error-icon">error_outline</mat-icon>
+
+    <b>Unable to load generated tests</b>
+
+    <span>{{ generatedTestsError }}</span>
+
+    <button
+      mat-stroked-button
+      color="primary"
+      (click)="loadGeneratedTests()">
+
+      Try again
+
+    </button>
+
+  </div>
+
+  <!-- Empty -->
+  <div
+    class="empty"
+    *ngIf="
+      !generatedTestsLoading &&
+      !generatedTestsError &&
+      generatedTests.length === 0">
+
+    <div class="empty-icon">
+
+      <mat-icon>code_off</mat-icon>
+
+    </div>
+
+    <b>No generated tests yet</b>
+
+    <span>
+      Generate tests from an analyzed pull request.
+      Your test records will appear here.
+    </span>
+
+  </div>
+
+  <!-- Generated Tests List -->
+  <div
+    class="generated-tests-list"
+    *ngIf="
+      !generatedTestsLoading &&
+      !generatedTestsError &&
+      generatedTests.length > 0">
+
+    <div
+      class="generated-test-card"
+      *ngFor="let test of generatedTests">
+
+      <div class="test-card-header">
+
+        <div class="test-file-icon">
+          <mat-icon>description</mat-icon>
+        </div>
+
+        <div class="test-file-info">
+
+          <b>{{ test.test_filename }}</b>
+
+          <span>
+            Source: {{ test.source_filename || 'Not specified' }}
+          </span>
+
+        </div>
+
+        <span
+          class="test-status"
+          [ngClass]="test.status">
+
+          <mat-icon>check_circle</mat-icon>
+
+          {{ test.status }}
+
+        </span>
+
+      </div>
+
+      <div class="test-metadata">
+
+        <span class="metadata-chip">
+          <mat-icon>category</mat-icon>
+          {{ test.test_type }}
+        </span>
+
+        <span class="metadata-chip">
+          <mat-icon>code</mat-icon>
+          {{ test.framework }}
+        </span>
+
+        <span class="metadata-chip">
+          <mat-icon>merge</mat-icon>
+          PR #{{ test.pr_number }}
+        </span>
+
+      </div>
+
+      <details class="test-code-details">
+
+        <summary>
+          <mat-icon>terminal</mat-icon>
+          View generated test code
+          <mat-icon class="expand-icon">
+            expand_more
+          </mat-icon>
+        </summary>
+
+        <pre><code>{{ test.test_code }}</code></pre>
+
+      </details>
+
+      
+<div class="test-card-footer">
+
+  <span>
+    <mat-icon>schedule</mat-icon>
+    {{ test.created_at | date:'medium' }}
+  </span>
+
+  <div class="test-actions">
+
+    <span>
+      ID: {{ test.id | slice:0:8 }}
+    </span>
+
+    <button
+      mat-stroked-button
+      color="primary"
+      class="download-test-btn"
+      [disabled]="!test.test_code.trim()"
+      (click)="downloadGeneratedTest(test)">
+
+      <mat-icon>download</mat-icon>
+
+      Download Test
+
+    </button>
+
+  </div>
+
+</div>
+
+
+    </div>
+
+  </div>
+
+</mat-card>
+
         <div class="section-grid">
           <mat-card class="panel repo-panel">
             <div class="panel-heading"><div><h2>Repositories</h2><p>Projects in your workspace</p></div><button mat-button color="primary" (click)="showAdd=true">Add repository</button></div>
@@ -368,6 +575,15 @@ analysisError = '';
 
 latestAnalysis: PullRequestAnalysisResult | null = null;
 
+// Generated Tests
+generatedTests: GeneratedTestItem[] = [];
+
+generatedTestsTotal = 0;
+
+generatedTestsLoading = false;
+
+generatedTestsError = '';
+
 isGithubRepoSelected(id: number): boolean {
   return this.selectedGithubRepoIds.has(id);
 }
@@ -400,6 +616,7 @@ toggleGithubRepository(id: number, checked: boolean): void {
 
   ngOnInit(): void {
   void this.load();
+  this.loadGeneratedTests();
 
   void this.auth.user().then(user => {
     this.userEmail = user?.email ?? '';
@@ -581,15 +798,78 @@ analyzeSelectedPullRequest(): void {
   });
 }
 
-testGeneratedTestsApi(): void {
+loadGeneratedTests(): void {
+
+  this.generatedTestsLoading = true;
+  this.generatedTestsError = '';
+
   this.api.getGeneratedTests().subscribe({
-    next: response => {
-      console.log('Generated tests:', response);
-      console.log('Total generated:', response.total);
+
+    next: (response: GeneratedTestsResponse) => {
+
+      this.generatedTests = response.tests ?? [];
+
+      this.generatedTestsTotal = response.total ?? 0;
+
+      this.generatedTestsLoading = false;
+
+      console.log('Generated tests:', this.generatedTests);
+
     },
+
     error: err => {
+
       console.error('Generated tests API error:', err);
+
+      this.generatedTestsError =
+        err?.error?.message ??
+        'Unable to load generated tests.';
+
+      this.generatedTestsLoading = false;
+
     }
+
   });
+
 }
+
+
+downloadGeneratedTest(test: GeneratedTestItem): void {
+
+  if (!test.test_code?.trim()) {
+    console.error('Generated test code is empty.');
+    return;
+  }
+
+  // Use the actual filename returned by the API.
+  const filename =
+    (test.test_filename || 'generated-test.spec.ts')
+      .split(/[\\/]/)
+      .pop()
+      ?.replace(/[<>:"|?*\x00-\x1F]/g, '_')
+    || 'generated-test.spec.ts';
+
+  // Create a downloadable TypeScript file.
+  const blob = new Blob(
+    [test.test_code],
+    { type: 'text/typescript;charset=utf-8' }
+  );
+
+  const downloadUrl = window.URL.createObjectURL(blob);
+
+  const link = document.createElement('a');
+
+  link.href = downloadUrl;
+  link.download = filename;
+
+  document.body.appendChild(link);
+
+  link.click();
+
+  link.remove();
+
+  window.URL.revokeObjectURL(downloadUrl);
+
+}
+
 }

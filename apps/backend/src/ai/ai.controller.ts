@@ -8,6 +8,7 @@ import {
   UseGuards,
   BadRequestException,
   UnauthorizedException,
+  Param,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AiService } from './ai.service';
